@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Journal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Patrick Hand & Comic Neue as graceful fallbacks for Rosemary -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <!-- JsBarcode for small linear barcodes -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase Modular SDK (v11.6.1) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        window._fb = {
+            initializeApp,
+            getAuth,
+            signInAnonymously,
+            signInWithCustomToken,
+            getFirestore,
+            collection,
+            doc,
+            setDoc,
+            deleteDoc,
+            onSnapshot,
+            getDoc
+        };
+        if (typeof window._onFirebaseSdkReady === 'function') {
+            window._onFirebaseSdkReady();
+        }
+    </script>
+
+    <style>
+        :root {
+            --font-rosemary: 'Rosemary', 'Patrick Hand', 'Comic Neue', cursive, sans-serif;
+            --paper-bg: #fcf7eb;
+            --paper-line: #d6e2ec;
+            --margin-line: #e9a3a3;
+            --ink: #2c2620;
+            --muted-ink: #7a6d5d;
+            --cover: #5b4331;
+            --cover-dark: #3f2d20;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-rosemary);
+            background-color: #e6dfd1;
+            background-image:
+                radial-gradient(rgba(91, 67, 49, 0.08) 1px, transparent 1px),
+                linear-gradient(180deg, #ece5d8 0%, #dcd2c0 100%);
+            background-size: 22px 22px, 100% 100%;
+            color: var(--ink);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Hardcover Open Book Frame */
+        .book-cover {
+            background: linear-gradient(145deg, #6b503b 0%, var(--cover) 50%, var(--cover-dark) 100%);
+            border-radius: 18px;
+            padding: 12px 14px 16px 14px;
+            box-shadow:
+                0 22px 45px -12px rgba(40, 27, 16, 0.42),
+                0 6px 14px rgba(40, 27, 16, 0.25),
+                inset 0 1px 1px rgba(255, 255, 255, 0.16);
+            position: relative;
+        }
+
+        /* Stacked paper edge illusion */
+        .book-spread {
+            background-color: var(--paper-bg);
+            border-radius: 8px;
+            position: relative;
+            box-shadow:
+                inset 0 0 0 1px rgba(120, 96, 70, 0.16),
+                0 3px 0 #ebe3d3,
+                0 5px 0 #dfd5c2,
+                0 7px 0 #d4c8b1;
+            overflow: hidden;
+        }
+
+        /* Center Spine Shadow (strictly non-blocking) */
+        .book-spine-shadow {
+            pointer-events: none;
+        }
+        @media (min-width: 900px) {
+            .book-spine-shadow {
+                background: linear-gradient(
+                    to right,
+                    transparent 0%,
+                    transparent 46%,
+                    rgba(58, 42, 26, 0.08) 49%,
+                    rgba(42, 28, 16, 0.22) 50%,
+                    rgba(58, 42, 26, 0.09) 51%,
+                    transparent 54%,
+                    transparent 100%
+                );
+            }
+        }
+
+        /* Lined Notebook Paper */
+        .lined-page {
+            background-color: var(--paper-bg);
+            background-image: linear-gradient(to bottom, transparent 31px, var(--paper-line) 32px);
+            background-size: 100% 32px;
+            background-position: 0 6px;
+            position: relative;
+        }
+
+        .lined-page-margin::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 40px;
+            width: 1.5px;
+            background-color: var(--margin-line);
+            opacity: 0.85;
+            pointer-events: none;
+        }
+
+        @media (max-width: 640px) {
+            .lined-page-margin::before {
+                left: 24px;
+            }
+        }
+
+        .page-inner {
+            padding-left: 54px;
+            padding-right: 22px;
+            position: relative;
+            z-index: 15;
+        }
+
+        @media (max-width: 640px) {
+            .page-inner {
+                padding-left: 34px;
+                padding-right: 14px;
+            }
+        }
+
+        /* Paper-aligned textarea & inputs */
+        .journal-textarea {
+            background: transparent;
+            border: none;
+            outline: none;
+            resize: none;
+            font-family: var(--font-rosemary);
+            font-size: 1.32rem;
+            line-height: 32px;
+            color: var(--ink);
+            width: 100%;
+            min-height: 288px;
+            position: relative;
+            z-index: 20;
+        }
+
+        .journal-input {
+            background: transparent;
+            border: none;
+            border-bottom: 1.5px dashed #b9aa94;
+            outline: none;
+            font-family: var(--font-rosemary);
+            color: var(--ink);
+            transition: border-color 0.2s;
+        }
+        .journal-input:focus {
+            border-bottom-color: #b5655b;
+        }
+
+        /* Realistic Polaroid with Silver Paperclip */
+        .polaroid-card {
+            background: #ffffff;
+            padding: 8px 8px 22px 8px;
+            box-shadow: 0 6px 16px rgba(45, 34, 22, 0.18), 0 1px 2px rgba(0, 0, 0, 0.1);
+            border: 1px solid #ebe4d5;
+            position: relative;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .polaroid-card:hover {
+            box-shadow: 0 10px 24px rgba(45, 34, 22, 0.24);
+            z-index: 35;
+        }
+
+        .paperclip {
+            position: absolute;
+            top: -16px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-8deg);
+            width: 18px;
+            height: 38px;
+            border: 3px solid #9aa2a8;
+            border-radius: 12px;
+            background: transparent;
+            box-shadow: 1px 2px 3px rgba(0,0,0,0.2), inset 1px 1px 1px rgba(255,255,255,0.8);
+            z-index: 15;
+            pointer-events: none;
+        }
+        .paperclip::after {
+            content: '';
+            position: absolute;
+            top: 4px;
+            left: 2px;
+            right: 2px;
+            bottom: 8px;
+            border: 2.5px solid #b5bdc2;
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+        }
+
+        /* Small Vintage Cassette Tape for Audio */
+        .cassette-tape {
+            background: linear-gradient(145deg, #3e3a36 0%, #2a2623 100%);
+            border-radius: 8px;
+            padding: 6px;
+            width: 178px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+            border: 1px solid #1f1c19;
+            color: #2f2a24;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        .cassette-tape:hover {
+            transform: translateY(-2px);
+        }
+        .cassette-label {
+            background: linear-gradient(to bottom, #f5e6c8 0%, #f5e6c8 68%, #e28d6b 68%, #e28d6b 100%);
+            border-radius: 4px;
+            padding: 3px 6px 5px 6px;
+            margin-bottom: 5px;
+        }
+        .cassette-reel {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #fcf7eb;
+            border: 3px solid #59524c;
+            position: relative;
+        }
+        .cassette-reel::after {
+            content: '';
+            position: absolute;
+            inset: 3px;
+            border-radius: 50%;
+            background: repeating-conic-gradient(#3b3530 0deg 30deg, transparent 30deg 90deg);
+        }
+        .cassette-tape.playing .cassette-reel {
+            animation: spin-reel 1.8s linear infinite;
+        }
+        @keyframes spin-reel {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Draggable Decorations Layer (strictly pointer-events: none on container) */
+        .decor-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 40;
+            overflow: hidden;
+        }
+        .decor-item {
+            position: absolute;
+            pointer-events: auto;
+            user-select: none;
+            touch-action: none;
+            transform-origin: center center;
+        }
+        .decor-item.editable {
+            cursor: grab;
+        }
+        .decor-item.editable:active {
+            cursor: grabbing;
+        }
+        .decor-item.editable:hover {
+            outline: 1.5px dashed rgba(181, 101, 91, 0.7);
+            outline-offset: 4px;
+            border-radius: 8px;
+        }
+
+        /* Doodle Canvas Overlay */
+        #doodle-canvas {
+            touch-action: none;
+            cursor: crosshair;
+            z-index: 25;
+        }
+
+        .ribbon-tab {
+            background: #b55d52;
+            color: #fcf7eb;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.2);
+            clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+            pointer-events: none;
+        }
+
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #barcode-print-area, #barcode-print-area * {
+                visibility: visible;
+            }
+            #barcode-print-area {
+                position: fixed;
+                inset: 0;
+                background: #fff;
+                padding: 32px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body class="pb-12">
+
+    <!-- Subtle Toast Notification -->
+    <div id="toast" class="fixed top-4 right-4 z-[90] hidden transition-all duration-200 pointer-events-none">
+        <div class="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#fcf7eb] border border-[#d6c8b0] shadow-xl text-[#2c2620] text-lg">
+            <span id="toast-icon">✦</span>
+            <span id="toast-text">Saved</span>
+        </div>
+    </div>
+
+    <!-- Top Minimal Bar (NO admin mentions in public view) -->
+    <header class="sticky top-0 z-50 bg-[#e6dfd1]/95 backdrop-blur-md border-b border-[#cfc3af]">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-[#5b4331] text-[#fcf7eb] flex items-center justify-center text-xl shadow-sm">
+                    📖
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-wide text-[#3f2d20] leading-none">Journal</h1>
+            </div>
+
+            <nav class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <button type="button" id="nav-new-page-btn" class="px-3 py-1.5 rounded-xl bg-[#5b4331] hover:bg-[#463325] text-[#fcf7eb] text-base sm:text-lg shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>New Page</span>
+                </button>
+                <button type="button" id="nav-index-btn" class="px-3 py-1.5 rounded-xl bg-[#fcf7eb] hover:bg-[#f2eadb] border border-[#cbbda6] text-[#3f2d20] text-base sm:text-lg shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="book-open" class="w-4 h-4"></i>
+                    <span>Index</span>
+                </button>
+                <button type="button" id="nav-barcode-btn" title="Entry Barcode" class="px-2.5 py-1.5 rounded-xl bg-[#fcf7eb] hover:bg-[#f2eadb] border border-[#cbbda6] text-[#3f2d20] text-base shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="scan-barcode" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Barcode</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Hidden Admin Bar (ONLY shown when unlocked via ?adminKey=JOURNAL2026) -->
+    <div id="admin-toolbar" class="hidden max-w-6xl mx-auto px-3 sm:px-6 mt-4">
+        <div class="rounded-2xl bg-[#fff7e6] border-2 border-[#d9b468] px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="text-xl">🗝️</span>
+                <div>
+                    <div class="text-lg font-bold text-[#5c3f10] leading-tight">Curator Mode</div>
+                    <div class="text-xs text-[#87652c]">Manage pages, privacy, prompt text & free-placed decorations</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="admin-decor-btn" class="px-3 py-1.5 rounded-xl bg-[#d9b468] hover:bg-[#c8a153] text-[#2b1e0a] text-sm font-bold transition">
+                    🎨 Decor & Prompt
+                </button>
+                <button type="button" id="admin-barcode-btn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-[#fdf5e4] border border-[#d6b97a] text-[#5c3f10] text-sm transition">
+                    ▌▌▌ Entry Barcode
+                </button>
+                <button type="button" id="admin-key-btn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-[#fdf5e4] border border-[#d6b97a] text-[#5c3f10] text-sm transition">
+                    Change Key
+                </button>
+                <button type="button" id="admin-exit-btn" class="px-3 py-1.5 rounded-xl bg-[#f4e1de] hover:bg-[#ebd0cb] text-[#7c2e26] text-sm transition">
+                    Exit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Open Book Area -->
+    <main class="max-w-6xl mx-auto px-3 sm:px-6 pt-5 sm:pt-7">
+        <div class="book-cover">
+            <div class="ribbon-tab absolute -top-1 right-8 w-7 h-12 z-20 hidden sm:block"></div>
+
+            <!-- Open Book Spread -->
+            <div id="book-spread" class="book-spread relative min-h-[660px]">
+                <!-- Free-positioned Global Decorations Layer -->
+                <div id="global-decor-layer" class="decor-layer"></div>
+
+                <!-- Center Spine Shadow (pointer-events: none) -->
+                <div class="book-spine-shadow absolute inset-0 z-10"></div>
+
+                <!-- VIEW: NEW ENTRY PAGE -->
+                <section id="view-new-entry" class="relative z-[12]">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 min-h-[660px]">
+
+                        <!-- LEFT PAGE: Writing / Doodle Area -->
+                        <div class="lined-page lined-page-margin py-6 sm:py-8 border-b lg:border-b-0 lg:border-r border-[#dfd4c0]/80">
+                            <div class="page-inner flex flex-col h-full">
+
+                                <!-- Gentle Privacy & Anonymous Note -->
+                                <div id="privacy-intro-note" class="mb-4 rounded-xl bg-[#f2ecdd] border border-[#ddd2ba] px-3.5 py-2 flex items-center justify-between gap-2 text-sm sm:text-base text-[#5c5042]">
+                                    <span>your page is private and anonymous unless you choose otherwise</span>
+                                    <button type="button" id="dismiss-intro-note" class="text-[#8a7c69] hover:text-[#3f2d20] px-1 text-lg" title="Dismiss">×</button>
+                                </div>
+
+                                <!-- Page Heading & Mode Switch -->
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                    <h2 class="text-3xl sm:text-4xl font-bold text-[#3f2d20] leading-tight">tell me something</h2>
+                                    <div class="flex items-center gap-1 bg-[#f0e9d8] p-1 rounded-xl border border-[#d9ceb8] text-sm">
+                                        <button type="button" id="mode-write-btn" class="px-2.5 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] transition">Write</button>
+                                        <button type="button" id="mode-doodle-btn" class="px-2.5 py-1 rounded-lg text-[#5b4331] hover:bg-[#e5dbc6] transition">Doodle</button>
+                                    </div>
+                                </div>
+
+                                <!-- Doodle Toolbar (shown in doodle mode) -->
+                                <div id="doodle-toolbar" class="hidden mb-2 flex-wrap items-center gap-2 bg-[#f5efe0] border border-[#dfd3bc] rounded-xl px-3 py-2 text-sm">
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" data-color="#2c2620" class="color-dot w-5 h-5 rounded-full bg-[#2c2620] ring-2 ring-[#b5655b]"></button>
+                                        <button type="button" data-color="#b55d52" class="color-dot w-5 h-5 rounded-full bg-[#b55d52]"></button>
+                                        <button type="button" data-color="#3c6e71" class="color-dot w-5 h-5 rounded-full bg-[#3c6e71]"></button>
+                                        <button type="button" data-color="#588157" class="color-dot w-5 h-5 rounded-full bg-[#588157]"></button>
+                                        <button type="button" data-color="#d49b3f" class="color-dot w-5 h-5 rounded-full bg-[#d49b3f]"></button>
+                                    </div>
+                                    <input type="range" id="doodle-size" min="2" max="14" value="3" class="w-20 accent-[#5b4331]" title="Brush size" />
+                                    <button type="button" id="doodle-eraser-btn" class="px-2 py-0.5 rounded-lg bg-white border border-[#d6c9b2]">Eraser</button>
+                                    <button type="button" id="doodle-clear-btn" class="px-2 py-0.5 rounded-lg bg-[#f4e1de] text-[#7c2e26]">Clear</button>
+                                </div>
+
+                                <!-- Writing + Doodle Stacked Area -->
+                                <div class="relative flex-1 min-h-[290px]">
+                                    <textarea
+                                        id="entry-text"
+                                        placeholder="start writing here..."
+                                        class="journal-textarea h-full"
+                                    ></textarea>
+                                    <canvas
+                                        id="doodle-canvas"
+                                        class="absolute inset-0 w-full h-full pointer-events-none rounded-lg"
+                                    ></canvas>
+                                </div>
+
+                                <!-- End-of-page Prompt (Editable by Admin via Decor) -->
+                                <div class="mt-4 pt-3 border-t border-[#d6e2ec] text-sm sm:text-base text-[#7a6d5d] whitespace-pre-line leading-snug" id="entry-bottom-prompt">can't think of something..?
+mention your favorites (movie, book, series, place, food, song, anything you like)</div>
+
+                                <div class="mt-2 text-xs text-[#9e8f7b]">Page — New</div>
+                            </div>
+                        </div>
+
+                        <!-- RIGHT PAGE: Attachments, Stickers, Sign Title & Save -->
+                        <div class="lined-page lined-page-margin py-6 sm:py-8">
+                            <div class="page-inner flex flex-col justify-between h-full">
+
+                                <div>
+                                    <!-- Attachment Controls -->
+                                    <div class="mb-5">
+                                        <div class="text-sm uppercase tracking-wider text-[#8a7c69] mb-2">Attach to this page</div>
+                                        <div class="flex flex-wrap gap-2">
+                                            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm sm:text-base inline-flex items-center gap-1.5 transition">
+                                                <i data-lucide="image" class="w-4 h-4"></i>
+                                                <span>Photo</span>
+                                                <input type="file" id="attach-photo-input" accept="image/*" class="hidden" />
+                                            </label>
+                                            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm sm:text-base inline-flex items-center gap-1.5 transition">
+                                                <i data-lucide="disc-3" class="w-4 h-4"></i>
+                                                <span>Audio</span>
+                                                <input type="file" id="attach-audio-input" accept="audio/*" class="hidden" />
+                                            </label>
+                                            <button type="button" id="open-link-modal-btn" class="px-3 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm sm:text-base inline-flex items-center gap-1.5 transition">
+                                                <i data-lucide="link" class="w-4 h-4"></i>
+                                                <span>Link</span>
+                                            </button>
+                                            <button type="button" id="open-page-stickers-btn" class="px-3 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm sm:text-base inline-flex items-center gap-1.5 transition">
+                                                <span>✨</span>
+                                                <span>Stickers</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Live Preview of Attached Polaroids, Cassettes & Links -->
+                                    <div id="draft-attachments-area" class="min-h-[190px] mb-5 space-y-4">
+                                        <div id="draft-photos" class="flex flex-wrap gap-5 pt-4"></div>
+                                        <div id="draft-audios" class="flex flex-wrap gap-3"></div>
+                                        <div id="draft-links" class="flex flex-wrap gap-2"></div>
+                                        <p id="draft-empty-hint" class="text-[#9e8f7b] text-base italic pt-2">
+                                            photos appear paper-clipped as polaroids, audio as small cassettes, and links as clickable pins.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Bottom: Sign Title, Privacy Choice & Add Page -->
+                                <div class="pt-4 border-t border-[#d6e2ec] space-y-4">
+                                    <div>
+                                        <label for="entry-title" class="block text-sm text-[#7a6d5d] mb-1">sign a small title for the index:</label>
+                                        <input
+                                            type="text"
+                                            id="entry-title"
+                                            maxlength="60"
+                                            placeholder="e.g., rainy tuesday thoughts..."
+                                            class="journal-input w-full text-xl sm:text-2xl py-1"
+                                        />
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center justify-between gap-3">
+                                        <!-- Privacy Toggle -->
+                                        <div class="flex items-center gap-1.5 bg-[#f0e9d8] p-1 rounded-xl border border-[#d9ceb8] text-sm sm:text-base">
+                                            <button type="button" id="privacy-private-btn" class="px-3 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] flex items-center gap-1 transition">
+                                                <i data-lucide="lock" class="w-3.5 h-3.5"></i> Private
+                                            </button>
+                                            <button type="button" id="privacy-public-btn" class="px-3 py-1 rounded-lg text-[#5b4331] flex items-center gap-1 transition">
+                                                <i data-lucide="globe" class="w-3.5 h-3.5"></i> Public
+                                            </button>
+                                        </div>
+
+                                        <!-- Save Button -->
+                                        <button
+                                            type="button"
+                                            id="save-page-btn"
+                                            class="px-5 py-2.5 rounded-xl bg-[#5b4331] hover:bg-[#433022] text-[#fcf7eb] text-lg font-bold shadow-md transition active:scale-95 flex items-center gap-2"
+                                        >
+                                            <span>Add Page to Journal</span>
+                                            <i data-lucide="book-plus" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW: BOOK INDEX & SEARCH -->
+                <section id="view-index" class="hidden relative z-[12]">
+                    <div class="lined-page lined-page-margin py-8 min-h-[660px]">
+                        <div class="page-inner">
+                            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                                <div>
+                                    <div class="text-sm uppercase tracking-widest text-[#8a7c69]">Table of Contents</div>
+                                    <h2 class="text-3xl sm:text-4xl font-bold text-[#3f2d20]">Index</h2>
+                                </div>
+                                <div class="relative w-full sm:w-72">
+                                    <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#8a7c69]"></i>
+                                    <input
+                                        type="text"
+                                        id="index-search-input"
+                                        placeholder="search by title..."
+                                        class="w-full pl-9 pr-3 py-2 rounded-xl bg-[#f5efe0] border border-[#d6c9b2] outline-none text-lg focus:border-[#b5655b]"
+                                    />
+                                </div>
+                            </div>
+
+                            <div id="index-list" class="divide-y divide-[#d6e2ec]"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- VIEW: READ-ONLY JOURNAL PAGE -->
+                <section id="view-read-page" class="hidden relative z-[12]">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 min-h-[660px]">
+
+                        <!-- LEFT PAGE: Content & Doodle -->
+                        <div class="lined-page lined-page-margin py-6 sm:py-8 border-b lg:border-b-0 lg:border-r border-[#dfd4c0]/80">
+                            <div class="page-inner flex flex-col justify-between h-full">
+                                <div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                        <span id="read-page-date" class="text-sm text-[#8a7c69]"></span>
+                                        <span id="read-page-privacy-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-[#efe8d8] text-[#5c5042] flex items-center gap-1"></span>
+                                    </div>
+                                    <h2 id="read-page-title" class="text-3xl sm:text-4xl font-bold text-[#3f2d20] mb-4 break-words"></h2>
+
+                                    <div id="read-page-text" class="text-xl leading-[32px] text-[#2c2620] whitespace-pre-wrap break-words mb-4"></div>
+
+                                    <div id="read-page-doodle-wrap" class="hidden mt-3 rounded-xl border border-[#e3dac7] bg-[#fffdf8]/70 p-2">
+                                        <img id="read-page-doodle-img" alt="Page doodle" class="w-full h-auto rounded-lg" />
+                                    </div>
+                                </div>
+
+                                <div class="mt-6 pt-3 border-t border-[#d6e2ec] flex items-center justify-between text-sm text-[#8a7c69]">
+                                    <span id="read-page-number">Page 1</span>
+                                    <div id="read-page-admin-actions" class="flex items-center gap-2"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- RIGHT PAGE: Attachments & Flip Controls -->
+                        <div class="lined-page lined-page-margin py-6 sm:py-8">
+                            <div class="page-inner flex flex-col justify-between h-full">
+                                <div>
+                                    <div id="read-photos" class="flex flex-wrap gap-5 pt-4 mb-6"></div>
+                                    <div id="read-audios" class="flex flex-wrap gap-3 mb-5"></div>
+                                    <div id="read-links" class="flex flex-wrap gap-2 mb-5"></div>
+                                    <p id="read-no-attachments" class="hidden text-[#9e8f7b] italic text-base">no attachments on this page.</p>
+                                </div>
+
+                                <div class="pt-4 border-t border-[#d6e2ec] flex items-center justify-between gap-2">
+                                    <button type="button" id="prev-page-btn" class="px-3.5 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-base flex items-center gap-1 disabled:opacity-40 transition">
+                                        <i data-lucide="chevron-left" class="w-4 h-4"></i> Previous
+                                    </button>
+                                    <button type="button" id="read-to-index-btn" class="px-3.5 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-base transition">
+                                        Index
+                                    </button>
+                                    <button type="button" id="next-page-btn" class="px-3.5 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-base flex items-center gap-1 disabled:opacity-40 transition">
+                                        Next <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL: Add Link -->
+    <div id="link-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border border-[#d6c9b2] rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-2xl font-bold text-[#3f2d20]">Attach a Link</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="link-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="add-link-form" class="space-y-3">
+                <div>
+                    <label class="block text-sm text-[#7a6d5d] mb-1">URL</label>
+                    <input type="url" id="link-url-input" required placeholder="https://..." class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#d6c9b2] outline-none" />
+                </div>
+                <div>
+                    <label class="block text-sm text-[#7a6d5d] mb-1">Short Label (optional)</label>
+                    <input type="text" id="link-label-input" maxlength="32" placeholder="e.g., favorite song" class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#d6c9b2] outline-none" />
+                </div>
+                <button type="submit" class="w-full py-2 rounded-xl bg-[#5b4331] hover:bg-[#463325] text-[#fcf7eb] text-lg font-bold">Add Link Pin</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Public Entry Barcode -->
+    <div id="barcode-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border border-[#d6c9b2] rounded-3xl max-w-md w-full p-6 shadow-2xl text-center">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-2xl font-bold text-[#3f2d20]">Journal Barcode</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="barcode-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-sm text-[#7a6d5d] mb-3">Scan or share this barcode to open the journal.</p>
+
+            <div class="text-left mb-3">
+                <label for="live-public-url-input" class="block text-xs text-[#7a6d5d] mb-1">Live Public URL (paste your https:// Netlify / GitHub Pages / Vercel link)</label>
+                <input type="url" id="live-public-url-input" placeholder="https://your-journal.netlify.app/" class="w-full px-3 py-1.5 rounded-xl bg-white border border-[#d6c9b2] text-sm outline-none focus:border-[#b5655b]" />
+            </div>
+
+            <div id="barcode-print-area" class="bg-white rounded-2xl border border-[#dfd4c0] p-4 flex flex-col items-center justify-center mb-4">
+                <svg id="public-barcode-svg"></svg>
+                <p id="public-barcode-url" class="text-[11px] text-[#7a6d5d] break-all mt-2"></p>
+            </div>
+
+            <div class="flex flex-wrap gap-2 justify-center">
+                <button type="button" id="copy-public-link-btn" class="px-4 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm">Copy Link</button>
+                <button type="button" id="download-public-barcode-btn" class="px-4 py-1.5 rounded-xl bg-[#f5efe0] hover:bg-[#ebe1cb] border border-[#d6c9b2] text-[#3f2d20] text-sm">Download PNG</button>
+                <button type="button" onclick="window.print()" class="px-4 py-1.5 rounded-xl bg-[#5b4331] hover:bg-[#463325] text-[#fcf7eb] text-sm">Print</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Stickers Picker -->
+    <div id="stickers-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border border-[#d6c9b2] rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-2xl font-bold text-[#3f2d20]">Place a Sticker</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="stickers-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-sm text-[#7a6d5d] mb-3">Click a sticker to drop it onto the journal, then drag it anywhere. Double-click to remove.</p>
+            <div id="public-sticker-grid" class="grid grid-cols-6 sm:grid-cols-8 gap-2 mb-4"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: Admin Decor & Prompt -->
+    <div id="admin-decor-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border-2 border-[#d9b468] rounded-3xl max-w-xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-2xl font-bold text-[#5c3f10]">Decor &amp; Prompt Settings</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="admin-decor-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-sm font-bold text-[#5c3f10] mb-1">Bottom Page Prompt</label>
+                <textarea id="admin-prompt-textarea" rows="3" class="w-full px-3 py-2 rounded-xl bg-white border border-[#d6c9b2] outline-none text-base"></textarea>
+                <button type="button" id="save-admin-prompt-btn" class="mt-2 px-4 py-1.5 rounded-xl bg-[#d9b468] hover:bg-[#c8a153] text-[#2b1e0a] font-bold text-sm">Save Prompt</button>
+            </div>
+
+            <hr class="border-[#e2d8c5] my-4" />
+
+            <div class="mb-5">
+                <div class="text-sm font-bold text-[#5c3f10] mb-2">Add Global Draggable Sticker</div>
+                <div id="admin-sticker-grid" class="grid grid-cols-6 sm:grid-cols-8 gap-2"></div>
+            </div>
+
+            <hr class="border-[#e2d8c5] my-4" />
+
+            <div class="mb-4">
+                <div class="text-sm font-bold text-[#5c3f10] mb-2">Add Global Decorative Polaroid</div>
+                <div class="flex flex-wrap gap-2">
+                    <label class="cursor-pointer px-3.5 py-2 rounded-xl bg-[#f5efe0] border border-[#d6c9b2] text-sm font-bold inline-flex items-center gap-1.5">
+                        <i data-lucide="upload" class="w-4 h-4"></i> Upload Photo
+                        <input type="file" id="admin-decor-photo-input" accept="image/*" class="hidden" />
+                    </label>
+                    <input type="url" id="admin-decor-photo-url" placeholder="or paste image URL..." class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-white border border-[#d6c9b2] text-sm outline-none" />
+                    <button type="button" id="admin-add-decor-url-btn" class="px-4 py-1.5 rounded-xl bg-[#5b4331] text-white text-sm">Add</button>
+                </div>
+            </div>
+
+            <p class="text-xs text-[#87652c] mt-2">Tip: Close this dialog and drag any sticker or photo anywhere on the book. Double-click an item to remove it.</p>
+        </div>
+    </div>
+
+    <!-- MODAL: Admin Key Barcode -->
+    <div id="admin-barcode-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border-2 border-[#d9b468] rounded-3xl max-w-md w-full p-6 shadow-2xl text-center">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-2xl font-bold text-[#5c3f10]">Secret Admin Barcode</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="admin-barcode-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-[#87652c] mb-3">Keep this barcode private. Scanning it opens Curator Mode directly.</p>
+            <div class="text-left mb-3">
+                <label for="live-admin-base-url-input" class="block text-xs text-[#87652c] mb-1">Live Public URL</label>
+                <input type="url" id="live-admin-base-url-input" placeholder="https://your-journal.netlify.app/" class="w-full px-3 py-1.5 rounded-xl bg-white border border-[#d9b468] text-sm outline-none" />
+            </div>
+            <div class="bg-white rounded-2xl border border-[#d9b468] p-4 flex flex-col items-center justify-center mb-4">
+                <svg id="admin-barcode-svg"></svg>
+                <p id="admin-barcode-url" class="text-[11px] text-[#87652c] break-all mt-2"></p>
+            </div>
+            <button type="button" id="copy-admin-link-btn" class="px-4 py-1.5 rounded-xl bg-[#d9b468] text-[#2b1e0a] font-bold text-sm">Copy Secret Link</button>
+        </div>
+    </div>
+
+    <!-- MODAL: Change Admin Key -->
+    <div id="admin-key-modal" class="fixed inset-0 z-[70] hidden bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-[#fcf7eb] border-2 border-[#d9b468] rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-2xl font-bold text-[#5c3f10]">Change Secret Key</h3>
+                <button type="button" class="close-modal p-1.5 rounded-lg hover:bg-[#ede4d2]" data-target="admin-key-modal"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="change-key-form" class="space-y-3">
+                <input type="text" id="new-admin-key-input" minlength="4" maxlength="32" required class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#d6c9b2] text-lg outline-none" />
+                <button type="submit" class="w-full py-2 rounded-xl bg-[#d9b468] hover:bg-[#c8a153] text-[#2b1e0a] font-bold">Save New Key</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const STICKERS = [
+                '⭐', '✨', '🌸', '🌷', '🌿', '🍀', '🦋', '💖',
+                '☕', '📖', '🌙', '☀️', '☁️', '🎀', '📷', '🎵',
+                '💌', '📌', '🏷️', '🍂', '🍓', '🧸', '🎨', '🕊️'
+            ];
+
+            const DEVICE_KEY = 'journal_source_device_id';
+            const LS_ENTRIES_KEY = 'journal_entries_v2';
+            const LS_SETTINGS_KEY = 'journal_settings_v2';
+            const LS_LIVE_URL_KEY = 'journal_live_url_v1';
+
+            let deviceId = safeGetItem(DEVICE_KEY);
+            if (!deviceId) {
+                deviceId = 'dev-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+                safeSetItem(DEVICE_KEY, deviceId);
+            }
+
+            let isAdmin = false;
+            let adminKey = 'JOURNAL2026';
+            let bottomPrompt = "can't think of something..?\nmention your favorites (movie, book, series, place, food, song, anything you like)";
+            let globalDecorations = [];
+            let entries = [];
+            let activeEntryIndex = 0;
+
+            let db = null;
+            let auth = null;
+            let currentUser = null;
+            let useCloud = false;
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'journal-app-default';
+
+            let draftPrivacy = 'private';
+            let draftPhotos = [];
+            let draftAudios = [];
+            let draftLinks = [];
+            let draftMode = 'write';
+            let doodleHasInk = false;
+            let doodleColor = '#2c2620';
+            let doodleEraser = false;
+
+            const $ = (id) => document.getElementById(id);
+
+            function safeGetItem(k) {
+                try { return localStorage.getItem(k); } catch { return null; }
+            }
+            function safeSetItem(k, v) {
+                try { localStorage.setItem(k, v); return true; } catch { return false; }
+            }
+
+            function showToast(msg, icon = '✦') {
+                const toast = $('toast');
+                if (!toast) return;
+                $('toast-text').textContent = msg;
+                $('toast-icon').textContent = icon;
+                toast.classList.remove('hidden');
+                clearTimeout(window._journalToastTimer);
+                window._journalToastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+            }
+
+            function escapeHtml(s) {
+                return String(s ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function getBaseUrl() {
+                const saved = safeGetItem(LS_LIVE_URL_KEY);
+                if (saved && saved.trim().startsWith('http')) return saved.trim();
+                const fallback = window.location.origin + window.location.pathname;
+                return fallback.startsWith('http') ? fallback : 'https://your-journal.netlify.app/';
+            }
+
+            function setCustomLiveUrl(url) {
+                const clean = (url || '').trim();
+                if (clean) safeSetItem(LS_LIVE_URL_KEY, clean);
+            }
+
+            function openModal(id) {
+                const el = $(id);
+                if (el) el.classList.remove('hidden');
+            }
+            function closeModal(id) {
+                const el = $(id);
+                if (el) el.classList.add('hidden');
+            }
+
+            function refreshIcons() {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            }
+
+            function loadData() {
+                try {
+                    const rawEntries = safeGetItem(LS_ENTRIES_KEY);
+                    entries = rawEntries ? JSON.parse(rawEntries) : [];
+                    if (!Array.isArray(entries)) entries = [];
+                } catch { entries = []; }
+
+                try {
+                    const rawSettings = safeGetItem(LS_SETTINGS_KEY);
+                    if (rawSettings) {
+                        const s = JSON.parse(rawSettings);
+                        if (s.adminKey) adminKey = s.adminKey;
+                        if (typeof s.bottomPrompt === 'string') bottomPrompt = s.bottomPrompt;
+                        if (Array.isArray(s.globalDecorations)) globalDecorations = s.globalDecorations;
+                    }
+                } catch { /* keep defaults */ }
+            }
+
+            function saveEntries() {
+                const ok = safeSetItem(LS_ENTRIES_KEY, JSON.stringify(entries));
+                if (!ok) showToast('Storage nearly full — try smaller audio/photos', '⚠️');
+                return ok;
+            }
+
+            async function saveSingleEntryCloud(entry) {
+                if (!useCloud || !db || !currentUser || !window._fb) return;
+                try {
+                    const ref = window._fb.doc(db, 'artifacts', appId, 'public', 'data', 'journal_entries', entry.id);
+                    await window._fb.setDoc(ref, entry);
+                } catch (err) {
+                    console.warn('Cloud entry save failed, kept locally:', err);
+                }
+            }
+
+            async function deleteSingleEntryCloud(entryId) {
+                if (!useCloud || !db || !currentUser || !window._fb) return;
+                try {
+                    const ref = window._fb.doc(db, 'artifacts', appId, 'public', 'data', 'journal_entries', entryId);
+                    await window._fb.deleteDoc(ref);
+                } catch (err) {
+                    console.warn('Cloud entry delete failed:', err);
+                }
+            }
+
+            function saveSettings() {
+                const payload = { adminKey, bottomPrompt, globalDecorations };
+                safeSetItem(LS_SETTINGS_KEY, JSON.stringify(payload));
+                applySettingsToUI();
+                if (useCloud && db && currentUser && window._fb) {
+                    try {
+                        const ref = window._fb.doc(db, 'artifacts', appId, 'public', 'data', 'journal_settings', 'main');
+                        window._fb.setDoc(ref, payload).catch(err => console.warn('Cloud settings save failed:', err));
+                    } catch (err) {
+                        console.warn('Cloud settings save error:', err);
+                    }
+                }
+            }
+
+            async function initFirebaseIfAvailable() {
+                if (typeof __firebase_config === 'undefined' || !window._fb) {
+                    console.info('Journal: Running with localStorage fallback (no __firebase_config detected).');
+                    return;
+                }
+                try {
+                    const firebaseConfig = typeof __firebase_config === 'string'
+                        ? JSON.parse(__firebase_config)
+                        : __firebase_config;
+                    if (!firebaseConfig || !firebaseConfig.apiKey) return;
+
+                    const app = window._fb.initializeApp(firebaseConfig);
+                    db = window._fb.getFirestore(app);
+                    auth = window._fb.getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await window._fb.signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await window._fb.signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+                    useCloud = true;
+
+                    const entriesCol = window._fb.collection(db, 'artifacts', appId, 'public', 'data', 'journal_entries');
+                    window._fb.onSnapshot(entriesCol, (snap) => {
+                        const list = [];
+                        snap.forEach(d => list.push(d.data()));
+                        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                        entries = list;
+                        safeSetItem(LS_ENTRIES_KEY, JSON.stringify(entries));
+                        if (!$('view-index').classList.contains('hidden')) renderIndex();
+                        if (!$('view-read-page').classList.contains('hidden')) renderReadPage();
+                    }, (err) => {
+                        console.warn('Journal Firestore entries listener error:', err);
+                    });
+
+                    const settingsDoc = window._fb.doc(db, 'artifacts', appId, 'public', 'data', 'journal_settings', 'main');
+                    window._fb.onSnapshot(settingsDoc, (snap) => {
+                        if (snap.exists()) {
+                            const s = snap.data();
+                            if (s.adminKey) adminKey = s.adminKey;
+                            if (typeof s.bottomPrompt === 'string') bottomPrompt = s.bottomPrompt;
+                            if (Array.isArray(s.globalDecorations)) globalDecorations = s.globalDecorations;
+                            applySettingsToUI();
+                            renderGlobalDecor();
+                            checkAdminQueryParam();
+                        }
+                    }, (err) => {
+                        console.warn('Journal Firestore settings listener error:', err);
+                    });
+                } catch (err) {
+                    console.warn('Journal Firebase init failed, using localStorage fallback:', err);
+                }
+            }
+            window._onFirebaseSdkReady = () => {
+                initFirebaseIfAvailable();
+            };
+
+            function applySettingsToUI() {
+                $('entry-bottom-prompt').textContent = bottomPrompt;
+                $('admin-prompt-textarea').value = bottomPrompt;
+            }
+
+            function checkAdminQueryParam() {
+                const params = new URLSearchParams(window.location.search);
+                const key = params.get('adminKey');
+                if (key && key === adminKey) {
+                    isAdmin = true;
+                    $('admin-toolbar').classList.remove('hidden');
+                    renderGlobalDecor();
+                    showToast('Curator Mode active', '🗝️');
+                }
+            }
+
+            function getAccessibleEntries() {
+                return entries.filter(e => {
+                    if (isAdmin) return true;
+                    if (e.privacy === 'public') return true;
+                    return e.deviceId === deviceId;
+                });
+            }
+
+            function switchView(view) {
+                $('view-new-entry').classList.toggle('hidden', view !== 'new');
+                $('view-index').classList.toggle('hidden', view !== 'index');
+                $('view-read-page').classList.toggle('hidden', view !== 'read');
+                if (view === 'index') renderIndex();
+                if (view === 'new') setTimeout(resizeDoodleCanvas, 50);
+            }
+
+            function renderIndex() {
+                const list = $('index-list');
+                const query = $('index-search-input').value.trim().toLowerCase();
+                let accessible = getAccessibleEntries();
+                if (query) {
+                    accessible = accessible.filter(e => (e.title || '').toLowerCase().includes(query));
+                }
+
+                if (accessible.length === 0) {
+                    list.innerHTML = `<div class="py-12 text-center text-[#8a7c69] text-xl">no pages found in the journal yet.</div>`;
+                    return;
+                }
+
+                list.innerHTML = accessible.map((entry, idx) => {
+                    const dateStr = new Date(entry.createdAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                    const isPrivate = entry.privacy !== 'public';
+                    return `
+                        <button type="button" data-id="${escapeHtml(entry.id)}" class="index-row w-full text-left py-3.5 px-2 hover:bg-[#f5efe0]/80 rounded-xl flex items-center justify-between gap-3 transition">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="text-sm text-[#8a7c69] w-14 shrink-0">p. ${idx + 1}</span>
+                                <span class="text-xl sm:text-2xl text-[#3f2d20] truncate">${escapeHtml(entry.title || 'Untitled Page')}</span>
+                                ${isPrivate ? `<i data-lucide="lock" class="w-4 h-4 text-[#9c7a44] shrink-0" title="Private"></i>` : ''}
+                            </div>
+                            <span class="text-sm text-[#8a7c69] shrink-0">${dateStr}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                refreshIcons();
+                list.querySelectorAll('.index-row').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const accessibleAll = getAccessibleEntries();
+                        const foundIdx = accessibleAll.findIndex(x => x.id === btn.dataset.id);
+                        if (foundIdx >= 0) {
+                            activeEntryIndex = foundIdx;
+                            renderReadPage();
+                            switchView('read');
+                        }
+                    });
+                });
+            }
+
+            function renderReadPage() {
+                const accessible = getAccessibleEntries();
+                if (accessible.length === 0) {
+                    switchView('new');
+                    return;
+                }
+                if (activeEntryIndex < 0) activeEntryIndex = 0;
+                if (activeEntryIndex >= accessible.length) activeEntryIndex = accessible.length - 1;
+
+                const entry = accessible[activeEntryIndex];
+                const dateStr = new Date(entry.createdAt || Date.now()).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+                const isPrivate = entry.privacy !== 'public';
+
+                $('read-page-date').textContent = dateStr;
+                $('read-page-title').textContent = entry.title || 'Untitled Page';
+                $('read-page-text').textContent = entry.text || '';
+                $('read-page-number').textContent = `Page ${activeEntryIndex + 1} of ${accessible.length}`;
+
+                $('read-page-privacy-badge').innerHTML = isPrivate
+                    ? `<i data-lucide="lock" class="w-3 h-3"></i> Private`
+                    : `<i data-lucide="globe" class="w-3 h-3"></i> Public`;
+
+                if (entry.doodleDataUrl) {
+                    $('read-page-doodle-img').src = entry.doodleDataUrl;
+                    $('read-page-doodle-wrap').classList.remove('hidden');
+                } else {
+                    $('read-page-doodle-wrap').classList.add('hidden');
+                }
+
+                const photos = Array.isArray(entry.photos) ? entry.photos : [];
+                $('read-photos').innerHTML = photos.map((p, i) => `
+                    <div class="polaroid-card w-36 sm:w-44" style="transform: rotate(${i % 2 === 0 ? -2.5 : 2}deg);">
+                        <div class="paperclip"></div>
+                        <img src="${escapeHtml(p.url)}" class="w-full h-32 object-cover rounded-[2px]" />
+                    </div>
+                `).join('');
+
+                const audios = Array.isArray(entry.audios) ? entry.audios : [];
+                const audiosEl = $('read-audios');
+                audiosEl.innerHTML = audios.map((a, i) => createCassetteHTML(a, `read-audio-${i}`)).join('');
+                bindCassettePlayers(audiosEl);
+
+                const links = Array.isArray(entry.links) ? entry.links : [];
+                $('read-links').innerHTML = links.map(l => `
+                    <a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f3ecdc] hover:bg-[#e8dec6] border border-[#d6c9b2] text-[#3f2d20] text-sm transition">
+                        <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                        <span>${escapeHtml(l.label || 'link')}</span>
+                    </a>
+                `).join('');
+
+                $('read-no-attachments').classList.toggle('hidden', photos.length + audios.length + links.length > 0);
+                $('prev-page-btn').disabled = activeEntryIndex <= 0;
+                $('next-page-btn').disabled = activeEntryIndex >= accessible.length - 1;
+
+                const adminActions = $('read-page-admin-actions');
+                adminActions.innerHTML = '';
+                if (isAdmin) {
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'px-2.5 py-1 rounded-lg bg-[#fff2d4] border border-[#d9b468] text-[#5c3f10] text-xs font-bold';
+                    toggleBtn.textContent = isPrivate ? 'Make Public' : 'Make Private';
+                    toggleBtn.onclick = () => {
+                        entry.privacy = isPrivate ? 'public' : 'private';
+                        saveEntries();
+                        saveSingleEntryCloud(entry);
+                        renderReadPage();
+                        showToast(`Page set to ${entry.privacy}`, entry.privacy === 'public' ? '🌍' : '🔒');
+                    };
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'px-2.5 py-1 rounded-lg bg-[#f4e1de] text-[#7c2e26] text-xs font-bold';
+                    delBtn.textContent = 'Delete';
+                    delBtn.onclick = () => {
+                        entries = entries.filter(x => x.id !== entry.id);
+                        saveEntries();
+                        deleteSingleEntryCloud(entry.id);
+                        showToast('Page deleted', '🗑️');
+                        const left = getAccessibleEntries();
+                        if (left.length === 0) switchView('new');
+                        else {
+                            activeEntryIndex = Math.max(0, activeEntryIndex - 1);
+                            renderReadPage();
+                        }
+                    };
+
+                    adminActions.appendChild(toggleBtn);
+                    adminActions.appendChild(delBtn);
+                }
+
+                refreshIcons();
+            }
+
+            function createCassetteHTML(audioObj, uid) {
+                return `
+                    <div class="cassette-tape" data-audio-id="${uid}">
+                        <div class="cassette-label">
+                            <div class="text-xs font-bold truncate text-[#2c2620]">${escapeHtml(audioObj.name || 'voice note')}</div>
+                        </div>
+                        <div class="flex items-center justify-between px-3 py-1 bg-[#1e1b18] rounded">
+                            <div class="cassette-reel"></div>
+                            <span class="text-[11px] text-[#fcf7eb] font-sans play-indicator">▶ PLAY</span>
+                            <div class="cassette-reel"></div>
+                        </div>
+                        <audio id="${uid}" src="${audioObj.dataUrl}" class="hidden"></audio>
+                    </div>
+                `;
+            }
+
+            function bindCassettePlayers(container) {
+                container.querySelectorAll('.cassette-tape').forEach(card => {
+                    const audioEl = card.querySelector('audio');
+                    const indicator = card.querySelector('.play-indicator');
+                    card.addEventListener('click', () => {
+                        if (audioEl.paused) {
+                            document.querySelectorAll('audio').forEach(a => a.pause());
+                            document.querySelectorAll('.cassette-tape').forEach(c => {
+                                c.classList.remove('playing');
+                                const ind = c.querySelector('.play-indicator');
+                                if (ind) ind.textContent = '▶ PLAY';
+                            });
+                            audioEl.play().catch(() => {});
+                            card.classList.add('playing');
+                            indicator.textContent = '❚❚ PAUSE';
+                        } else {
+                            audioEl.pause();
+                            card.classList.remove('playing');
+                            indicator.textContent = '▶ PLAY';
+                        }
+                    });
+                    audioEl.addEventListener('ended', () => {
+                        card.classList.remove('playing');
+                        indicator.textContent = '▶ PLAY';
+                    });
+                });
+            }
+
+            function renderDraftAttachments() {
+                const pEl = $('draft-photos');
+                const aEl = $('draft-audios');
+                const lEl = $('draft-links');
+
+                pEl.innerHTML = draftPhotos.map((p, idx) => `
+                    <div class="polaroid-card w-32 sm:w-36" style="transform: rotate(${idx % 2 === 0 ? -2 : 2.5}deg);">
+                        <div class="paperclip"></div>
+                        <img src="${p.url}" class="w-full h-24 object-cover rounded-[2px]" />
+                        <button type="button" data-idx="${idx}" class="rm-draft-photo absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#b55d52] text-white text-xs shadow">×</button>
+                    </div>
+                `).join('');
+
+                aEl.innerHTML = draftAudios.map((a, idx) => `
+                    <div class="relative">
+                        ${createCassetteHTML(a, `draft-audio-${idx}`)}
+                        <button type="button" data-idx="${idx}" class="rm-draft-audio absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#b55d52] text-white text-xs shadow z-10">×</button>
+                    </div>
+                `).join('');
+
+                lEl.innerHTML = draftLinks.map((l, idx) => `
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f3ecdc] border border-[#d6c9b2] text-sm">
+                        <i data-lucide="link-2" class="w-3.5 h-3.5"></i>
+                        <a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer" class="underline decoration-dotted">${escapeHtml(l.label || l.url)}</a>
+                        <button type="button" data-idx="${idx}" class="rm-draft-link text-[#b55d52] ml-1">×</button>
+                    </div>
+                `).join('');
+
+                bindCassettePlayers(aEl);
+                refreshIcons();
+
+                pEl.querySelectorAll('.rm-draft-photo').forEach(b => b.onclick = () => { draftPhotos.splice(Number(b.dataset.idx), 1); renderDraftAttachments(); });
+                aEl.querySelectorAll('.rm-draft-audio').forEach(b => b.onclick = () => { draftAudios.splice(Number(b.dataset.idx), 1); renderDraftAttachments(); });
+                lEl.querySelectorAll('.rm-draft-link').forEach(b => b.onclick = () => { draftLinks.splice(Number(b.dataset.idx), 1); renderDraftAttachments(); });
+
+                $('draft-empty-hint').classList.toggle('hidden', draftPhotos.length + draftAudios.length + draftLinks.length > 0);
+            }
+
+            function resizeDoodleCanvas() {
+                const canvas = $('doodle-canvas');
+                if (!canvas || !canvas.parentElement) return;
+                const rect = canvas.parentElement.getBoundingClientRect();
+                if (rect.width === 0 || rect.height === 0) return;
+                const prev = doodleHasInk ? canvas.toDataURL() : null;
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+                if (prev) {
+                    const img = new Image();
+                    img.onload = () => canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                    img.src = prev;
+                }
+            }
+
+            function setupDoodleCanvas() {
+                const canvas = $('doodle-canvas');
+                const ctx = canvas.getContext('2d');
+                let drawing = false;
+                let lastX = 0, lastY = 0;
+
+                const getPos = (e) => {
+                    const r = canvas.getBoundingClientRect();
+                    const pt = e.touches ? e.touches[0] : e;
+                    return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+                };
+
+                const start = (e) => {
+                    if (draftMode !== 'doodle') return;
+                    drawing = true;
+                    const p = getPos(e);
+                    lastX = p.x; lastY = p.y;
+                    e.preventDefault();
+                };
+                const move = (e) => {
+                    if (!drawing || draftMode !== 'doodle') return;
+                    const p = getPos(e);
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.lineWidth = Number($('doodle-size').value);
+                    if (doodleEraser) {
+                        ctx.globalCompositeOperation = 'destination-out';
+                    } else {
+                        ctx.globalCompositeOperation = 'source-over';
+                        ctx.strokeStyle = doodleColor;
+                    }
+                    ctx.beginPath();
+                    ctx.moveTo(lastX, lastY);
+                    ctx.lineTo(p.x, p.y);
+                    ctx.stroke();
+                    lastX = p.x; lastY = p.y;
+                    doodleHasInk = true;
+                    e.preventDefault();
+                };
+                const end = () => { drawing = false; };
+
+                canvas.addEventListener('mousedown', start);
+                canvas.addEventListener('mousemove', move);
+                window.addEventListener('mouseup', end);
+                canvas.addEventListener('touchstart', start, { passive: false });
+                canvas.addEventListener('touchmove', move, { passive: false });
+                window.addEventListener('touchend', end);
+                window.addEventListener('resize', resizeDoodleCanvas);
+            }
+
+            function renderGlobalDecor() {
+                const layer = $('global-decor-layer');
+                layer.innerHTML = '';
+
+                globalDecorations.forEach((item, idx) => {
+                    const el = document.createElement('div');
+                    el.className = 'decor-item ' + ((isAdmin || item.localOnly) ? 'editable' : '');
+                    el.style.left = (item.x ?? 12) + '%';
+                    el.style.top = (item.y ?? 12) + '%';
+                    el.style.transform = `rotate(${item.rotate ?? 0}deg)`;
+
+                    if (item.type === 'sticker') {
+                        el.innerHTML = `<span class="text-3xl sm:text-4xl drop-shadow-sm block">${escapeHtml(item.content)}</span>`;
+                    } else {
+                        el.innerHTML = `
+                            <div class="polaroid-card w-28 sm:w-32 pointer-events-none">
+                                <div class="paperclip"></div>
+                                <img src="${escapeHtml(item.content)}" class="w-full h-24 object-cover rounded-[2px]" />
+                            </div>
+                        `;
+                    }
+
+                    if (isAdmin || item.localOnly) {
+                        let startX, startY, origLeft, origTop;
+                        el.addEventListener('pointerdown', (e) => {
+                            e.stopPropagation();
+                            el.setPointerCapture(e.pointerId);
+                            const rect = layer.getBoundingClientRect();
+                            startX = e.clientX;
+                            startY = e.clientY;
+                            origLeft = item.x ?? 12;
+                            origTop = item.y ?? 12;
+
+                            const onMove = (ev) => {
+                                const dxPct = ((ev.clientX - startX) / rect.width) * 100;
+                                const dyPct = ((ev.clientY - startY) / rect.height) * 100;
+                                item.x = Math.max(0, Math.min(92, origLeft + dxPct));
+                                item.y = Math.max(0, Math.min(90, origTop + dyPct));
+                                el.style.left = item.x + '%';
+                                el.style.top = item.y + '%';
+                            };
+                            const onUp = () => {
+                                el.removeEventListener('pointermove', onMove);
+                                el.removeEventListener('pointerup', onUp);
+                                if (isAdmin && !item.localOnly) saveSettings();
+                            };
+                            el.addEventListener('pointermove', onMove);
+                            el.addEventListener('pointerup', onUp);
+                        });
+
+                        el.addEventListener('dblclick', () => {
+                            globalDecorations.splice(idx, 1);
+                            if (isAdmin) saveSettings();
+                            renderGlobalDecor();
+                        });
+                    }
+
+                    layer.appendChild(el);
+                });
+            }
+
+            function buildStickerGrids() {
+                const makeGrid = (elId, isGlobalAdmin) => {
+                    const el = $(elId);
+                    el.innerHTML = STICKERS.map(st => `
+                        <button type="button" data-st="${st}" class="w-10 h-10 rounded-xl bg-white hover:bg-[#f2e8d5] border border-[#dfd4c0] text-2xl flex items-center justify-center transition">
+                            ${st}
+                        </button>
+                    `).join('');
+                    el.querySelectorAll('button').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            globalDecorations.push({
+                                id: 'd-' + Date.now(),
+                                type: 'sticker',
+                                content: btn.dataset.st,
+                                x: 15 + Math.random() * 65,
+                                y: 12 + Math.random() * 55,
+                                rotate: Math.round((Math.random() - 0.5) * 24),
+                                localOnly: !isGlobalAdmin
+                            });
+                            if (isGlobalAdmin) saveSettings();
+                            renderGlobalDecor();
+                            showToast('Sticker placed! Drag it anywhere.', '✨');
+                        });
+                    });
+                };
+                makeGrid('public-sticker-grid', false);
+                makeGrid('admin-sticker-grid', true);
+            }
+
+            function renderPublicBarcode() {
+                const url = getBaseUrl();
+                const input = $('live-public-url-input');
+                if (input && input.value !== url) input.value = url;
+                $('public-barcode-url').textContent = url;
+                if (window.JsBarcode) {
+                    window.JsBarcode('#public-barcode-svg', url, {
+                        format: 'CODE128',
+                        lineColor: '#3f2d20',
+                        width: 1.4,
+                        height: 52,
+                        displayValue: false,
+                        margin: 6
+                    });
+                }
+            }
+
+            function renderAdminBarcode() {
+                const base = getBaseUrl();
+                const input = $('live-admin-base-url-input');
+                if (input && input.value !== base) input.value = base;
+                const sep = base.includes('?') ? '&' : '?';
+                const url = `${base}${sep}adminKey=${encodeURIComponent(adminKey)}`;
+                $('admin-barcode-url').textContent = url;
+                if (window.JsBarcode) {
+                    window.JsBarcode('#admin-barcode-svg', url, {
+                        format: 'CODE128',
+                        lineColor: '#5c3f10',
+                        width: 1.3,
+                        height: 48,
+                        displayValue: false,
+                        margin: 6
+                    });
+                }
+            }
+
+            function copyText(text, label) {
+                const t = document.createElement('textarea');
+                t.value = text;
+                document.body.appendChild(t);
+                t.select();
+                document.execCommand('copy');
+                document.body.removeChild(t);
+                showToast(`${label} copied`, '📋');
+            }
+
+            function wireEvents() {
+                document.querySelectorAll('.close-modal').forEach(b => {
+                    b.addEventListener('click', () => closeModal(b.dataset.target));
+                });
+
+                $('dismiss-intro-note').addEventListener('click', () => $('privacy-intro-note').classList.add('hidden'));
+
+                $('nav-new-page-btn').addEventListener('click', () => switchView('new'));
+                $('nav-index-btn').addEventListener('click', () => switchView('index'));
+                $('read-to-index-btn').addEventListener('click', () => switchView('index'));
+                $('index-search-input').addEventListener('input', renderIndex);
+
+                $('prev-page-btn').addEventListener('click', () => { activeEntryIndex--; renderReadPage(); });
+                $('next-page-btn').addEventListener('click', () => { activeEntryIndex++; renderReadPage(); });
+
+                $('nav-barcode-btn').addEventListener('click', () => {
+                    renderPublicBarcode();
+                    openModal('barcode-modal');
+                });
+                $('live-public-url-input').addEventListener('input', (e) => {
+                    setCustomLiveUrl(e.target.value);
+                    renderPublicBarcode();
+                });
+                $('live-admin-base-url-input').addEventListener('input', (e) => {
+                    setCustomLiveUrl(e.target.value);
+                    renderAdminBarcode();
+                });
+                $('copy-public-link-btn').addEventListener('click', () => copyText(getBaseUrl(), 'Link'));
+                $('download-public-barcode-btn').addEventListener('click', () => {
+                    const svg = $('public-barcode-svg');
+                    const svgData = new XMLSerializer().serializeToString(svg);
+                    const img = new Image();
+                    img.onload = () => {
+                        const c = document.createElement('canvas');
+                        c.width = img.width; c.height = img.height;
+                        c.getContext('2d').drawImage(img, 0, 0);
+                        const a = document.createElement('a');
+                        a.download = 'journal-barcode.png';
+                        a.href = c.toDataURL('image/png');
+                        a.click();
+                    };
+                    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+                });
+
+                // Write / Doodle toggle
+                $('mode-write-btn').addEventListener('click', () => {
+                    draftMode = 'write';
+                    $('doodle-canvas').classList.add('pointer-events-none');
+                    $('doodle-toolbar').classList.add('hidden');
+                    $('mode-write-btn').className = 'px-2.5 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] transition';
+                    $('mode-doodle-btn').className = 'px-2.5 py-1 rounded-lg text-[#5b4331] hover:bg-[#e5dbc6] transition';
+                    $('entry-text').focus();
+                });
+                $('mode-doodle-btn').addEventListener('click', () => {
+                    draftMode = 'doodle';
+                    resizeDoodleCanvas();
+                    $('doodle-canvas').classList.remove('pointer-events-none');
+                    $('doodle-toolbar').classList.remove('hidden');
+                    $('doodle-toolbar').classList.add('flex');
+                    $('mode-doodle-btn').className = 'px-2.5 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] transition';
+                    $('mode-write-btn').className = 'px-2.5 py-1 rounded-lg text-[#5b4331] hover:bg-[#e5dbc6] transition';
+                });
+
+                document.querySelectorAll('.color-dot').forEach(dot => {
+                    dot.addEventListener('click', () => {
+                        doodleEraser = false;
+                        doodleColor = dot.dataset.color;
+                        document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('ring-2', 'ring-[#b5655b]'));
+                        dot.classList.add('ring-2', 'ring-[#b5655b]');
+                    });
+                });
+                $('doodle-eraser-btn').addEventListener('click', () => {
+                    doodleEraser = !doodleEraser;
+                    $('doodle-eraser-btn').classList.toggle('bg-[#5b4331]', doodleEraser);
+                    $('doodle-eraser-btn').classList.toggle('text-white', doodleEraser);
+                });
+                $('doodle-clear-btn').addEventListener('click', () => {
+                    const c = $('doodle-canvas');
+                    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+                    doodleHasInk = false;
+                });
+
+                // Privacy toggle
+                $('privacy-private-btn').addEventListener('click', () => {
+                    draftPrivacy = 'private';
+                    $('privacy-private-btn').className = 'px-3 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] flex items-center gap-1 transition';
+                    $('privacy-public-btn').className = 'px-3 py-1 rounded-lg text-[#5b4331] flex items-center gap-1 transition';
+                });
+                $('privacy-public-btn').addEventListener('click', () => {
+                    draftPrivacy = 'public';
+                    $('privacy-public-btn').className = 'px-3 py-1 rounded-lg bg-[#5b4331] text-[#fcf7eb] flex items-center gap-1 transition';
+                    $('privacy-private-btn').className = 'px-3 py-1 rounded-lg text-[#5b4331] flex items-center gap-1 transition';
+                });
+
+                // Photo Upload
+                $('attach-photo-input').addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const c = document.createElement('canvas');
+                            const scale = Math.min(1, 520 / img.width);
+                            c.width = Math.max(1, img.width * scale);
+                            c.height = Math.max(1, img.height * scale);
+                            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                            draftPhotos.push({ id: 'p-' + Date.now(), url: c.toDataURL('image/jpeg', 0.72) });
+                            renderDraftAttachments();
+                            showToast('Photo clipped to page', '📷');
+                        };
+                        img.src = ev.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = '';
+                });
+
+                // Audio Upload
+                $('attach-audio-input').addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                    if (file.size > 1.8 * 1024 * 1024) {
+                        draftAudios.push({
+                            id: 'a-' + Date.now(),
+                            name: cleanName,
+                            dataUrl: URL.createObjectURL(file)
+                        });
+                        renderDraftAttachments();
+                        showToast('Audio added (session playback)', '🎵');
+                    } else {
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                            draftAudios.push({ id: 'a-' + Date.now(), name: cleanName, dataUrl: ev.target.result });
+                            renderDraftAttachments();
+                            showToast('Audio cassette added', '🎵');
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                    e.target.value = '';
+                });
+
+                // Link Modal
+                $('open-link-modal-btn').addEventListener('click', () => openModal('link-modal'));
+                $('add-link-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const url = $('link-url-input').value.trim();
+                    const label = $('link-label-input').value.trim() || 'link';
+                    if (!url) return;
+                    draftLinks.push({ id: 'l-' + Date.now(), url, label });
+                    $('link-url-input').value = '';
+                    $('link-label-input').value = '';
+                    closeModal('link-modal');
+                    renderDraftAttachments();
+                    showToast('Link pinned to page', '🔗');
+                });
+
+                $('open-page-stickers-btn').addEventListener('click', () => openModal('stickers-modal'));
+
+                // Save Page
+                $('save-page-btn').addEventListener('click', () => {
+                    const text = $('entry-text').value.trim();
+                    const title = $('entry-title').value.trim() || 'Untitled Page';
+                    if (!text && !doodleHasInk && draftPhotos.length === 0 && draftAudios.length === 0 && draftLinks.length === 0) {
+                        showToast('Write or attach something first', '✍️');
+                        return;
+                    const newEntry = {
+                        id: 'e-' + Date.now(),
+                        title,
+                        text,
+                        doodleDataUrl: doodleHasInk ? $('doodle-canvas').toDataURL('image/png') : '',
+                        photos: draftPhotos.slice(),
+                        audios: draftAudios.slice(),
+                        links: draftLinks.slice(),
+                        privacy: draftPrivacy,
+                        deviceId,
+                        createdAt: Date.now()
+                    };
+                    entries.push(newEntry);
+                    saveEntries();
+                    saveSingleEntryCloud(newEntry);
+
+                    $('entry-text').value = '';
+                    $('entry-title').value = '';
+                    const c = $('doodle-canvas');
+                    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+                    doodleHasInk = false;
+                    draftPhotos = [];
+                    draftAudios = [];
+                    draftLinks = [];
+                    renderDraftAttachments();
+
+                    showToast('Page added to journal', '📖');
+                    const accessible = getAccessibleEntries();
+                    activeEntryIndex = Math.max(0, accessible.length - 1);
+                    renderReadPage();
+                    switchView('read');
+                });
+
+                // Admin Controls
+                $('admin-decor-btn').addEventListener('click', () => openModal('admin-decor-modal'));
+                $('save-admin-prompt-btn').addEventListener('click', () => {
+                    bottomPrompt = $('admin-prompt-textarea').value;
+                    saveSettings();
+                    showToast('Bottom prompt updated', '✨');
+                });
+
+                $('admin-decor-photo-input').addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const c = document.createElement('canvas');
+                            const scale = Math.min(1, 360 / img.width);
+                            c.width = Math.max(1, img.width * scale);
+                            c.height = Math.max(1, img.height * scale);
+                            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                            globalDecorations.push({
+                                id: 'dp-' + Date.now(),
+                                type: 'photo',
+                                content: c.toDataURL('image/jpeg', 0.72),
+                                x: 20 + Math.random() * 50,
+                                y: 15 + Math.random() * 45,
+                                rotate: Math.round((Math.random() - 0.5) * 16)
+                            });
+                            saveSettings();
+                            renderGlobalDecor();
+                            showToast('Decorative photo added! Drag to place.', '🖼️');
+                        };
+                        img.src = ev.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = '';
+                });
+
+                $('admin-add-decor-url-btn').addEventListener('click', () => {
+                    const url = $('admin-decor-photo-url').value.trim();
+                    if (!url) return;
+                    globalDecorations.push({
+                        id: 'dp-' + Date.now(),
+                        type: 'photo',
+                        content: url,
+                        x: 20 + Math.random() * 50,
+                        y: 15 + Math.random() * 45,
+                        rotate: Math.round((Math.random() - 0.5) * 16)
+                    });
+                    $('admin-decor-photo-url').value = '';
+                    saveSettings();
+                    renderGlobalDecor();
+                    showToast('Decorative photo added! Drag to place.', '🖼️');
+                });
+
+                $('admin-barcode-btn').addEventListener('click', () => {
+                    renderAdminBarcode();
+                    openModal('admin-barcode-modal');
+                });
+                $('copy-admin-link-btn').addEventListener('click', () => {
+                    copyText(`${getBaseUrl()}?adminKey=${encodeURIComponent(adminKey)}`, 'Secret link');
+                });
+
+                $('admin-key-btn').addEventListener('click', () => {
+                    $('new-admin-key-input').value = adminKey;
+                    openModal('admin-key-modal');
+                });
+                $('change-key-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    adminKey = $('new-admin-key-input').value.trim();
+                    saveSettings();
+                    closeModal('admin-key-modal');
+                    showToast('Secret key updated', '🗝️');
+                });
+
+                $('admin-exit-btn').addEventListener('click', () => {
+                    isAdmin = false;
+                    $('admin-toolbar').classList.add('hidden');
+                    renderGlobalDecor();
+                    renderIndex();
+                    showToast('Exited Curator Mode', '👋');
+                });
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                loadData();
+                refreshIcons();
+                buildStickerGrids();
+                setupDoodleCanvas();
+                wireEvents();
+                checkAdminQueryParam();
+                applySettingsToUI();
+                renderGlobalDecor();
+                if (window._fb) initFirebaseIfAvailable();
+            });
+        })();
+    </script>
+</body>
+</html>
