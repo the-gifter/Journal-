@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Journal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Patrick+Hand&family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <style>
+    :root {
+      --paper: #fdfaf1;
+      --line: #e4dbc6;
+      --margin: #e8b4b8;
+      --ink: #2c2623;
+      --muted: #6e635a;
+      --accent: #7a5c47;
+      --cover: #4a3728;
+      --font-main: 'Rosemary', 'Patrick Hand', 'Comic Neue', cursive, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #e9e2d3;
+      color: var(--ink);
+      font-family: var(--font-main);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      max-width: 980px;
+      margin: 0 auto 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--cover);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button, select, input[type="text"], input[type="url"] {
+      font-family: var(--font-main);
+      font-size: 0.98rem;
+      border-radius: 8px;
+      border: 1px solid #cbbca6;
+      background: #fffdf7;
+      color: var(--ink);
+      padding: 7px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    button:hover { background: #f3ead8; }
+    button:active { transform: scale(0.98); }
+    button.primary {
+      background: var(--cover);
+      color: #fff;
+      border-color: var(--cover);
+    }
+    button.primary:hover { background: #5e4735; }
+    button.danger {
+      background: #8f3a3a;
+      color: #fff;
+      border-color: #8f3a3a;
+    }
+
+    .book-wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      background: var(--cover);
+      padding: 10px;
+      border-radius: 14px;
+      box-shadow: 0 14px 35px rgba(44, 38, 35, 0.25);
+    }
+
+    .book {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--paper);
+      border-radius: 8px;
+      overflow: hidden;
+      min-height: 580px;
+      position: relative;
+    }
+
+    @media (max-width: 760px) {
+      .book { grid-template-columns: 1fr; }
+      .page-left { border-right: none !important; border-bottom: 2px dashed #d5c9b3; }
+    }
+
+    .page {
+      padding: 22px 24px 28px 46px;
+      position: relative;
+      background-image:
+        linear-gradient(to right, transparent 32px, var(--margin) 32px, var(--margin) 34px, transparent 34px),
+        repeating-linear-gradient(to bottom, transparent 0px, transparent 29px, var(--line) 30px);
+      background-color: var(--paper);
+    }
+
+    .page-left {
+      border-right: 1px solid #d9cfbb;
+      box-shadow: inset -12px 0 18px -12px rgba(0, 0, 0, 0.14);
+    }
+    .page-right {
+      box-shadow: inset 12px 0 18px -12px rgba(0, 0, 0, 0.14);
+    }
+
+    .privacy-banner {
+      font-size: 0.92rem;
+      color: var(--muted);
+      background: rgba(255,255,255,0.72);
+      border: 1px dashed #cbbca6;
+      border-radius: 8px;
+      padding: 6px 10px;
+      margin-bottom: 12px;
+      display: inline-block;
+    }
+
+    .prompt-title {
+      font-size: 1.45rem;
+      margin: 0 0 8px;
+      color: var(--cover);
+    }
+
+    textarea.entry-text {
+      width: 100%;
+      min-height: 190px;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: vertical;
+      font-family: var(--font-main);
+      font-size: 1.15rem;
+      line-height: 30px;
+      color: var(--ink);
+    }
+
+    #doodleCanvas {
+      width: 100%;
+      height: 190px;
+      border: 1px dashed #cbbca6;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.45);
+      touch-action: none;
+      cursor: crosshair;
+      display: none;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0 12px;
+    }
+
+    .prompt-footer {
+      margin-top: 14px;
+      padding: 10px;
+      border-top: 1px dashed #cbbca6;
+      font-size: 0.96rem;
+      color: var(--muted);
+      white-space: pre-wrap;
+    }
+
+    .attachments {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 14px;
+      align-items: flex-start;
+    }
+
+    /* Polaroid photo */
+    .polaroid {
+      position: relative;
+      width: 140px;
+      background: #fff;
+      padding: 7px 7px 22px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.16);
+      transform: rotate(-2deg);
+      border-radius: 2px;
+    }
+    .polaroid::before {
+      content: "";
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 16px;
+      height: 28px;
+      border: 2.5px solid #9aa0a6;
+      border-radius: 10px;
+      background: transparent;
+    }
+    .polaroid img {
+      width: 100%;
+      height: 108px;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Vintage cassette audio */
+    .cassette {
+      width: 175px;
+      background: #2f2a28;
+      color: #fdfaf1;
+      border-radius: 8px;
+      padding: 8px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      border: 2px solid #594e48;
+    }
+    .cassette-label {
+      background: #f5e6c8;
+      color: #2c2623;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cassette audio {
+      width: 100%;
+      height: 28px;
+    }
+
+    /* Compact link pin */
+    .link-pin {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #fff8e7;
+      border: 1px solid #cbbca6;
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      color: var(--cover);
+      font-size: 0.92rem;
+    }
+
+    /* Draggable stickers */
+    .sticker-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .sticker {
+      position: absolute;
+      pointer-events: auto;
+      cursor: grab;
+      user-select: none;
+      font-size: 2rem;
+      touch-action: none;
+    }
+    .sticker:active { cursor: grabbing; }
+
+    /* Index list */
+    .index-list {
+      max-height: 410px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .index-item {
+      background: rgba(255,255,255,0.75);
+      border: 1px solid #d5c9b3;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .index-item:hover { background: #fff; }
+    .badge {
+      font-size: 0.78rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #e9e0cf;
+      color: var(--cover);
+    }
+
+    .hidden { display: none !important; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fffdf7;
+      border-radius: 12px;
+      max-width: 440px;
+      width: 100%;
+      padding: 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+    }
+    .modal h3 { margin: 0 0 10px; color: var(--cover); }
+    .barcode-box {
+      background: #fff;
+      border: 1px solid #d5c9b3;
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      margin: 10px 0;
+      overflow-x: auto;
+    }
+
+    .curator-bar {
+      max-width: 980px;
+      margin: 0 auto 12px;
+      padding: 10px 14px;
+      background: #3d2c20;
+      color: #fdfaf1;
+      border-radius: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden Curator Bar (only visible with ?adminKey=JOURNAL2026) -->
+  <div id="curatorBar" class="curator-bar hidden">
+    <span><strong>Curator Mode</strong> — Viewing all Public &amp; Private pages</span>
+    <div class="actions">
+      <button onclick="openPromptEditor()">Edit Bottom Prompt</button>
+      <button onclick="openBarcodeModal(true)">Entry Barcode</button>
+      <button onclick="exitCurator()">Exit</button>
+    </div>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">📖 Journal</div>
+    <div class="actions">
+      <button onclick="newPage()">+ New Page</button>
+      <button onclick="openBarcodeModal(false)">Barcode</button>
+    </div>
+  </div>
+
+  <div class="book-wrap">
+    <div class="book" id="bookContainer">
+      <div class="sticker-layer" id="stickerLayer"></div>
+
+      <!-- LEFT PAGE: Write / Read -->
+      <section class="page page-left">
+        <div id="privacyNotice" class="privacy-banner">
+          your page is private and anonymous unless you choose otherwise
+        </div>
+
+        <h2 class="prompt-title" id="pageHeading">tell me something</h2>
+
+        <div id="editorControls">
+          <div class="toolbar">
+            <button onclick="setMode('write')">✍️ Write</button>
+            <button onclick="setMode('doodle')">🎨 Doodle</button>
+            <button onclick="clearDoodle()" id="clearDoodleBtn" class="hidden">Clear Doodle</button>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="file" id="photoInput" accept="image/*" hidden onchange="attachPhoto(event)">
+              <span class="btn-like" style="border:1px solid #cbbca6;background:#fffdf7;padding:6px 10px;border-radius:8px;">📷 Photo</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="file" id="audioInput" accept="audio/*" hidden onchange="attachAudio(event)">
+              <span style="border:1px solid #cbbca6;background:#fffdf7;padding:6px 10px;border-radius:8px;">📼 Audio</span>
+            </label>
+            <button onclick="addLink()">🔗 Link</button>
+            <button onclick="addSticker()">✨ Sticker</button>
+          </div>
+
+          <textarea id="entryText" class="entry-text" placeholder="Write your thoughts here..."></textarea>
+          <canvas id="doodleCanvas" width="420" height="190"></canvas>
+
+          <div id="draftAttachments" class="attachments"></div>
+
+          <div style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <input type="text" id="entryTitle" placeholder="Sign a small title for the Index..." style="flex:1; min-width:170px;" />
+            <select id="entryPrivacy">
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+            <button class="primary" onclick="savePage()">Add Page to Journal</button>
+          </div>
+        </div>
+
+        <div id="readerView" class="hidden">
+          <div id="readText" style="white-space:pre-wrap; font-size:1.15rem; line-height:30px;"></div>
+          <img id="readDoodle" class="hidden" style="max-width:100%; border:1px dashed #cbbca6; border-radius:8px; margin-top:8px;" />
+          <div id="readAttachments" class="attachments"></div>
+          <div id="readMeta" style="margin-top:16px; color:var(--muted); font-size:0.9rem;"></div>
+          <div id="curatorEntryActions" class="hidden" style="margin-top:10px; display:flex; gap:8px;">
+            <button onclick="toggleCurrentPrivacy()">Toggle Public/Private</button>
+            <button class="danger" onclick="deleteCurrentPage()">Delete Page</button>
+          </div>
+        </div>
+
+        <div class="prompt-footer" id="bottomPrompt">can't think of something..?
+mention your favorites (movie, book, series, place, food, song, anything you like)</div>
+      </section>
+
+      <!-- RIGHT PAGE: Searchable Index -->
+      <section class="page page-right">
+        <h2 class="prompt-title">Index</h2>
+        <input type="text" id="searchInput" placeholder="Search signed titles..." style="width:100%;" oninput="renderIndex()" />
+        <div id="indexList" class="index-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Barcode Modal -->
+  <div id="barcodeModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="barcodeModalTitle">Journal Entry Barcode</h3>
+      <label style="font-size:0.9rem; color:var(--muted);">Live Public URL:</label>
+      <input type="url" id="liveUrlInput" style="width:100%; margin:6px 0;" oninput="renderBarcode()" placeholder="https://your-username.github.io/journal/" />
+      <div class="barcode-box">
+        <svg id="barcodeSvg"></svg>
+      </div>
+      <div id="barcodeUrlPreview" style="font-size:0.82rem; word-break:break-all; color:var(--muted); margin-bottom:10px;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button onclick="downloadBarcode()">Download PNG</button>
+        <button onclick="window.print()">Print</button>
+        <button class="primary" onclick="closeBarcodeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_KEY = 'JOURNAL2026';
+    const STORAGE_KEY = 'rosemary_journal_pages_v1';
+    const PROMPT_KEY = 'rosemary_journal_prompt_v1';
+    const STICKER_KEY = 'rosemary_journal_stickers_v1';
+    const DEVICE_KEY = 'rosemary_journal_device_id';
+
+    // Persistent source identifier for this device
+    let deviceId = localStorage.getItem(DEVICE_KEY);
+    if (!deviceId) {
+      deviceId = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(DEVICE_KEY, deviceId);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    let isCurator = params.get('adminKey') === ADMIN_KEY;
+
+    let pages = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    let stickers = JSON.parse(localStorage.getItem(STICKER_KEY) || '[]');
+    let currentPrompt = localStorage.getItem(PROMPT_KEY) ||
+      "can't think of something..?\nmention your favorites (movie, book, series, place, food, song, anything you like)";
+
+    let draftAttachments = [];
+    let currentReadId = null;
+    let isBarcodeForAdmin = false;
+
+    document.getElementById('bottomPrompt').textContent = currentPrompt;
+    if (isCurator) {
+      document.getElementById('curatorBar').classList.remove('hidden');
+    }
+
+    // Doodle setup
+    const canvas = document.getElementById('doodleCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = '#2c2623';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    let drawing = false;
+    let hasDoodle = false;
+
+    function getPos(e) {
+      const r = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - r.left) * (canvas.width / r.width),
+        y: (clientY - r.top) * (canvas.height / r.height)
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      drawing = true;
+      hasDoodle = true;
+      const p = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+    window.addEventListener('pointerup', () => { drawing = false; });
+
+    function setMode(mode) {
+      const text = document.getElementById('entryText');
+      const clearBtn = document.getElementById('clearDoodleBtn');
+      if (mode === 'doodle') {
+        text.style.display = 'none';
+        canvas.style.display = 'block';
+        clearBtn.classList.remove('hidden');
+      } else {
+        text.style.display = 'block';
+        canvas.style.display = 'none';
+        clearBtn.classList.add('hidden');
+      }
+    }
+
+    function clearDoodle() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      hasDoodle = false;
+    }
+
+    function attachPhoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        draftAttachments.push({ type: 'photo', name: file.name, data: reader.result });
+        renderAttachments(draftAttachments, document.getElementById('draftAttachments'));
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function attachAudio(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        draftAttachments.push({ type: 'audio', name: file.name, data: reader.result });
+        renderAttachments(draftAttachments, document.getElementById('draftAttachments'));
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function addLink() {
+      const url = prompt('Paste the link URL:');
+      if (!url) return;
+      const label = prompt('Short label for link:') || 'Open link';
+      draftAttachments.push({ type: 'link', name: label, data: url });
+      renderAttachments(draftAttachments, document.getElementById('draftAttachments'));
+    }
+
+    function renderAttachments(list, container) {
+      container.innerHTML = '';
+      list.forEach(item => {
+        if (item.type === 'photo') {
+          const div = document.createElement('div');
+          div.className = 'polaroid';
+          div.innerHTML = `<img src="${item.data}" alt="photo" />`;
+          container.appendChild(div);
+        } else if (item.type === 'audio') {
+          const div = document.createElement('div');
+          div.className = 'cassette';
+          div.innerHTML = `<div class="cassette-label">📼 ${item.name}</div><audio controls src="${item.data}"></audio>`;
+          container.appendChild(div);
+        } else if (item.type === 'link') {
+          const a = document.createElement('a');
+          a.className = 'link-pin';
+          a.href = item.data;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = `🔗 ${item.name}`;
+          container.appendChild(a);
+        }
+      });
+    }
+
+    function savePage() {
+      const title = document.getElementById('entryTitle').value.trim();
+      const text = document.getElementById('entryText').value.trim();
+      const privacy = document.getElementById('entryPrivacy').value;
+
+      if (!title) {
+        alert('Please sign a small title for the Index.');
+        return;
+      }
+
+      const entry = {
+        id: 'pg_' + Date.now(),
+        title,
+        text,
+        doodle: hasDoodle ? canvas.toDataURL('image/png') : null,
+        attachments: [...draftAttachments],
+        privacy,
+        sourceDevice: deviceId,
+        createdAt: new Date().toLocaleString()
+      };
+
+      pages.unshift(entry);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
+      renderIndex();
+      openPage(entry.id);
+    }
+
+    function newPage() {
+      currentReadId = null;
+      document.getElementById('editorControls').classList.remove('hidden');
+      document.getElementById('readerView').classList.add('hidden');
+      document.getElementById('privacyNotice').classList.remove('hidden');
+      document.getElementById('pageHeading').textContent = 'tell me something';
+      document.getElementById('entryText').value = '';
+      document.getElementById('entryTitle').value = '';
+      draftAttachments = [];
+      document.getElementById('draftAttachments').innerHTML = '';
+      clearDoodle();
+      setMode('write');
+    }
+
+    function openPage(id) {
+      const entry = pages.find(p => p.id === id);
+      if (!entry) return;
+      if (entry.privacy === 'private' && entry.sourceDevice !== deviceId && !isCurator) return;
+
+      currentReadId = entry.id;
+      document.getElementById('editorControls').classList.add('hidden');
+      document.getElementById('privacyNotice').classList.add('hidden');
+      document.getElementById('readerView').classList.remove('hidden');
+      document.getElementById('pageHeading').textContent = entry.title;
+      document.getElementById('readText').textContent = entry.text || '';
+
+      const readDoodle = document.getElementById('readDoodle');
+      if (entry.doodle) {
+        readDoodle.src = entry.doodle;
+        readDoodle.classList.remove('hidden');
+      } else {
+        readDoodle.classList.add('hidden');
+      }
+
+      renderAttachments(entry.attachments || [], document.getElementById('readAttachments'));
+      document.getElementById('readMeta').textContent = `${entry.privacy.toUpperCase()} • ${entry.createdAt}`;
+      document.getElementById('curatorEntryActions').classList.toggle('hidden', !isCurator);
+    }
+
+    function renderIndex() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const list = document.getElementById('indexList');
+      list.innerHTML = '';
+
+      const visible = pages.filter(p => {
+        const allowed = p.privacy === 'public' || p.sourceDevice === deviceId || isCurator;
+        return allowed && p.title.toLowerCase().includes(q);
+      });
+
+      if (!visible.length) {
+        list.innerHTML = '<div style="color:var(--muted); padding:8px;">No pages yet.</div>';
+        return;
+      }
+
+      visible.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'index-item';
+        div.onclick = () => openPage(p.id);
+        div.innerHTML = `<span>${p.title}</span><span class="badge">${p.privacy}</span>`;
+        list.appendChild(div);
+      });
+    }
+
+    function toggleCurrentPrivacy() {
+      const entry = pages.find(p => p.id === currentReadId);
+      if (!entry) return;
+      entry.privacy = entry.privacy === 'public' ? 'private' : 'public';
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
+      renderIndex();
+      openPage(entry.id);
+    }
+
+    function deleteCurrentPage() {
+      if (!confirm('Delete this page?')) return;
+      pages = pages.filter(p => p.id !== currentReadId);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pages));
+      renderIndex();
+      newPage();
+    }
+
+    function openPromptEditor() {
+      const updated = prompt('Edit bottom prompt:', currentPrompt);
+      if (updated === null) return;
+      currentPrompt = updated;
+      localStorage.setItem(PROMPT_KEY, currentPrompt);
+      document.getElementById('bottomPrompt').textContent = currentPrompt;
+    }
+
+    function exitCurator() {
+      window.location.href = window.location.pathname;
+    }
+
+    // Free-placed draggable stickers
+    function addSticker() {
+      const emoji = prompt('Enter an emoji sticker (e.g. 🌸, ⭐, ☕, 🎧, 📌):', '🌸');
+      if (!emoji) return;
+      const s = { id: 'st_' + Date.now(), emoji, x: 40 + Math.random() * 140, y: 40 + Math.random() * 120 };
+      stickers.push(s);
+      localStorage.setItem(STICKER_KEY, JSON.stringify(stickers));
+      renderStickers();
+    }
+
+    function renderStickers() {
+      const layer = document.getElementById('stickerLayer');
+      layer.innerHTML = '';
+      stickers.forEach(s => {
+        const el = document.createElement('div');
+        el.className = 'sticker';
+        el.textContent = s.emoji;
+        el.style.left = s.x + 'px';
+        el.style.top = s.y + 'px';
+        el.onpointerdown = (e) => {
+          const startX = e.clientX - s.x;
+          const startY = e.clientY - s.y;
+          const move = (ev) => {
+            s.x = ev.clientX - startX;
+            s.y = ev.clientY - startY;
+            el.style.left = s.x + 'px';
+            el.style.top = s.y + 'px';
+          };
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            localStorage.setItem(STICKER_KEY, JSON.stringify(stickers));
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        };
+        layer.appendChild(el);
+      });
+    }
+
+    // Barcodes
+    function openBarcodeModal(forAdmin) {
+      isBarcodeForAdmin = forAdmin;
+      document.getElementById('barcodeModalTitle').textContent = forAdmin
+        ? 'Curator Entry Barcode'
+        : 'Journal Entry Barcode';
+      const defaultBase = window.location.origin + window.location.pathname;
+      const input = document.getElementById('liveUrlInput');
+      if (!input.value) input.value = defaultBase;
+      document.getElementById('barcodeModal').classList.add('open');
+      renderBarcode();
+    }
+
+    function closeBarcodeModal() {
+      document.getElementById('barcodeModal').classList.remove('open');
+    }
+
+    function renderBarcode() {
+      const base = document.getElementById('liveUrlInput').value.trim() || (window.location.origin + window.location.pathname);
+      const target = isBarcodeForAdmin ? `${base}?adminKey=${ADMIN_KEY}` : base;
+      document.getElementById('barcodeUrlPreview').textContent = target;
+      JsBarcode('#barcodeSvg', target, {
+        format: 'CODE128',
+        width: 1.5,
+        height: 55,
+        displayValue: false,
+        margin: 8
+      });
+    }
+
+    function downloadBarcode() {
+      const svg = document.getElementById('barcodeSvg');
+      const xml = new XMLSerializer().serializeToString(svg);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        c.getContext('2d').drawImage(img, 0, 0);
+        const a = document.createElement('a');
+        a.download = isBarcodeForAdmin ? 'journal-curator-barcode.png' : 'journal-barcode.png';
+        a.href = c.toDataURL('image/png');
+        a.click();
+      };
+      img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
+    }
+
+    renderIndex();
+    renderStickers();
+  </script>
+</body>
+</html>
